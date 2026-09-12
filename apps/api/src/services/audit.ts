@@ -1,10 +1,16 @@
-export type AuditAction = 
-  | 'USER_INVITED' 
-  | 'USER_REMOVED' 
-  | 'ORDER_CANCELLED' 
-  | 'STOCK_UPDATED' 
+export type AuditAction =
+  | 'USER_INVITED'
+  | 'USER_REMOVED'
+  | 'ORDER_CANCELLED'
+  | 'STOCK_UPDATED'
   | 'ORDER_DELETED'
-  | 'BULK_PRODUCTS_IMPORTED';
+  | 'BULK_PRODUCTS_IMPORTED'
+  | 'SUPPLIER_CREATED'
+  | 'SUPPLIER_UPDATED'
+  | 'SUPPLIER_DELETED'
+  | 'PO_CREATED'
+  | 'PO_SENT'
+  | 'PO_RECEIVED';
 
 interface AuditParams {
   orgId: string;

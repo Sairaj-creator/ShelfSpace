@@ -5,6 +5,7 @@ import { prisma } from '../db';
 import { createAuditEntry } from '../services/audit';
 import { formatRowToCsv, sanitizeCsvCell } from '../utils/csv';
 import { enqueueJob } from '../lib/queue';
+import { findOwnedSupplier } from '../lib/ownership';
 
 export const productsRouter = Router();
 
@@ -156,8 +157,8 @@ productsRouter.get('/:id', async (req: Request, res: Response): Promise<any> => 
 productsRouter.post('/', async (req: Request, res: Response): Promise<any> => {
   try {
     const db = (req as any).db;
-    const { name, sku, price, stock_qty, low_stock_threshold } = req.body;
-    
+    const { name, sku, price, stock_qty, low_stock_threshold, supplier_id } = req.body;
+
     if (!name || !sku || price === undefined) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
@@ -167,6 +168,13 @@ productsRouter.post('/', async (req: Request, res: Response): Promise<any> => {
 
     const orgId = (req as any).orgId;
     const org = await prisma.organization.findUnique({ where: { id: orgId } });
+
+    if (supplier_id) {
+      const supplier = await findOwnedSupplier(db, supplier_id);
+      if (!supplier) {
+        return res.status(400).json({ error: 'Supplier not found or unauthorized' });
+      }
+    }
 
     const product = await db.$transaction(async (tx: any) => {
       if (org?.plan === 'free') {
@@ -187,6 +195,7 @@ productsRouter.post('/', async (req: Request, res: Response): Promise<any> => {
           name,
           sku: String(sku).trim().toUpperCase(),
           price,
+          supplier_id: supplier_id || null,
           inventory_levels: location ? {
             create: {
               location_id: location.id,
@@ -199,12 +208,13 @@ productsRouter.post('/', async (req: Request, res: Response): Promise<any> => {
       });
     });
 
-    return res.status(201).json({ 
+    return res.status(201).json({
       product: {
         id: product.id,
         name: product.name,
         sku: product.sku,
         price: product.price,
+        supplier_id: product.supplier_id,
         stock_qty: product.inventory_levels.reduce((sum: number, il: any) => sum + il.stock_qty, 0),
         low_stock_threshold: product.inventory_levels.length > 0 ? Math.max(...product.inventory_levels.map((il: any) => il.low_stock_threshold)) : 0,
         created_at: product.created_at,
@@ -301,14 +311,21 @@ productsRouter.post('/bulk', async (req: Request, res: Response): Promise<any> =
 productsRouter.put('/:id', async (req: Request, res: Response): Promise<any> => {
   try {
     const db = (req as any).db;
-    const { name, sku, price, stock_qty, low_stock_threshold } = req.body;
-    
+    const { name, sku, price, stock_qty, low_stock_threshold, supplier_id } = req.body;
+
     // verify exists
     const existing = await db.product.findUnique({ where: { id: req.params.id } });
     if (!existing) return res.status(404).json({ error: 'Product not found' });
 
     if (stock_qty !== undefined && stock_qty < 0) {
       return res.status(400).json({ error: 'Stock quantity cannot be negative' });
+    }
+
+    if (supplier_id) {
+      const supplier = await findOwnedSupplier(db, supplier_id);
+      if (!supplier) {
+        return res.status(400).json({ error: 'Supplier not found or unauthorized' });
+      }
     }
 
     const currentUser = (req as any).user;
@@ -323,6 +340,7 @@ productsRouter.put('/:id', async (req: Request, res: Response): Promise<any> => 
           name: name !== undefined ? name : existing.name,
           sku: sku !== undefined ? String(sku).trim().toUpperCase() : existing.sku,
           price: price !== undefined ? price : existing.price,
+          supplier_id: supplier_id !== undefined ? (supplier_id || null) : existing.supplier_id,
         },
         include: { inventory_levels: true }
       });
@@ -369,12 +387,13 @@ productsRouter.put('/:id', async (req: Request, res: Response): Promise<any> => 
       return updatedProduct;
     });
 
-    return res.json({ 
+    return res.json({
       product: {
         id: product.id,
         name: product.name,
         sku: product.sku,
         price: product.price,
+        supplier_id: product.supplier_id,
         stock_qty: product.inventory_levels.reduce((sum: number, il: any) => sum + il.stock_qty, 0),
         low_stock_threshold: product.inventory_levels.length > 0 ? Math.max(...product.inventory_levels.map((il: any) => il.low_stock_threshold)) : 0,
         created_at: product.created_at,

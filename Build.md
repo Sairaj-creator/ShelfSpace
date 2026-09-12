@@ -129,3 +129,43 @@ Do not write `BUILD_LOG.md` until Layer 7's tests are passing — it should desc
 - Every new table/column touching tenant data must include `org_id` and be indexed on it.
 - Prefer boring, explicit code over clever abstractions — this project is meant to be defensible in an interview, not impressive in a vacuum.
 - Commit after each layer passes its tests, with a message like `feat(layer-3): tenant isolation middleware + cross-tenant leak tests`.
+
+---
+
+## PHASE 2: ADVANCED FEATURES (Layers 8-13)
+
+### Layer 8 — Data Integrity & Technical Debt
+- **Tenant Scoping:** Add `InventoryLevel` to the `scopedPrisma` allowlist in `db.ts` to guarantee cross-tenant isolation.
+- **Global Email Constraint:** Change `User.email` from `@unique` to `@@unique([org_id, email])` so a single email can be invited to multiple organizations.
+- **Bulk Import Resiliency:** Refactor `/products/bulk` to process rows individually or in chunks. Instead of rolling back 1,000 rows because of 1 duplicate SKU, insert the valid ones and return a detailed report of which rows failed and why.
+- **Test:** Write tests verifying cross-tenant `InventoryLevel` access is blocked, a user can join two orgs, and bulk import partially succeeds.
+
+### Layer 9 — Suppliers & Purchase Orders
+- **Models:** `Supplier`, `PurchaseOrder`, `PurchaseOrderItem`.
+- **Workflow:** Manage POs through states (`draft` → `sent` → `received`).
+- **Receiving:** Partial receiving against a PO that automatically increments `InventoryLevel` and logs to the audit trail.
+- **Automation:** Auto-suggest POs when a product hits its `low_stock_threshold`.
+- **Test:** Full PO lifecycle from draft to received, verifying stock increments.
+
+### Layer 10 — Multi-Warehouse Inventory Transfers
+- **Endpoints:** `POST /inventory/transfer` to move stock between two locations.
+- **Atomic Operations:** Ensure decrement from source and increment to destination are transactionally atomic.
+- **In-Transit Status:** Track stock that has left one location but not arrived at another.
+- **Test:** Concurrent transfer requests don't bypass stock limits; audit log correctly records transfers.
+
+### Layer 11 — Granular Roles & Permissions
+- **New Roles:** Add `accountant` role (read-only access to dashboard and audit logs).
+- **Location Scoping:** Allow `staff` to be restricted to specific `location_id`s, unable to see or fulfill orders for other warehouses.
+- **Per-Resource Flags:** Granular permissions (e.g., view-only staff vs. fulfillment staff).
+- **Test:** Verify staff cannot access restricted locations; accountant cannot create orders.
+
+### Layer 12 — Public API & Webhooks
+- **Auth:** Introduce API Key authentication (separate from user JWTs) for server-to-server integrations.
+- **Webhooks:** Outbound webhooks for `order.created`, `stock.low`, and `order.fulfilled`.
+- **Test:** Trigger events and verify the webhook dispatcher attempts delivery with valid payloads and signatures.
+
+### Layer 13 — Reporting & Forecasting
+- **Metrics:** Calculate sell-through rate and days-of-stock-remaining per product.
+- **Reports:** Generate exportable P&L-style reports by date range.
+- **Forecasting:** Simple reorder-point forecasting based on historical order velocity.
+- **Test:** Verify calculations against known seeded historical data.

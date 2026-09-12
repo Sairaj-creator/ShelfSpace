@@ -10,6 +10,8 @@ import { dashboardRouter } from './routes/dashboard';
 import { auditRouter } from './routes/audit';
 import { locationsRouter } from './routes/locations';
 import { inventoryRouter } from './routes/inventory';
+import { suppliersRouter } from './routes/suppliers';
+import { purchaseOrdersRouter } from './routes/purchase-orders';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 
@@ -51,6 +53,8 @@ app.use('/billing', billingRouter);
 app.use('/audit-logs', auditRouter);
 app.use('/locations', locationsRouter);
 app.use('/inventory', inventoryRouter);
+app.use('/suppliers', suppliersRouter);
+app.use('/purchase-orders', purchaseOrdersRouter);
 app.use('/events', eventsRouter);
 
 // Layer 0 - Health check

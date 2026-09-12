@@ -26,6 +26,13 @@ enum OrderStatus {
   cancelled
 }
 
+enum POStatus {
+  draft
+  sent
+  partially_received
+  received
+}
+
 model Organization {
   id                  String   @id @default(uuid())
   name                String
@@ -40,6 +47,8 @@ model Organization {
   locations Location[]
   audit_logs AuditLog[]
   idempotency_records IdempotencyRecord[]
+  suppliers Supplier[]
+  purchase_orders PurchaseOrder[]
 
   @@map("organizations")
 }
@@ -73,6 +82,8 @@ model User {
   @@map("users")
 }
 
+// Note: The database contains a partial unique index on (org_id, sku) WHERE deleted_at IS NULL.
+// Prisma schema does not natively support partial unique constraints, so it is omitted here.
 model Product {
   id                  String   @id @default(uuid())
   org_id              String
@@ -82,12 +93,16 @@ model Product {
   search_vector       Unsupported("tsvector")?
   created_at          DateTime @default(now())
   deleted_at          DateTime?
+  supplier_id         String?
 
   organization Organization @relation(fields: [org_id], references: [id], onDelete: Cascade)
+  supplier     Supplier?    @relation(fields: [supplier_id], references: [id], onDelete: SetNull)
   order_items  OrderItem[]
   inventory_levels InventoryLevel[]
+  purchase_order_items PurchaseOrderItem[]
 
   @@index([org_id])
+  @@index([supplier_id])
   @@map("products")
 }
 
@@ -163,6 +178,7 @@ model Location {
   organization     Organization     @relation(fields: [org_id], references: [id], onDelete: Cascade)
   inventory_levels InventoryLevel[]
   order_items      OrderItem[]
+  purchase_order_items PurchaseOrderItem[]
 
   @@index([org_id])
   @@map("locations")
@@ -183,4 +199,58 @@ model InventoryLevel {
   @@index([product_id])
   @@index([location_id])
   @@map("inventory_levels")
+}
+
+model Supplier {
+  id         String   @id @default(uuid())
+  org_id     String
+  name       String
+  email      String?
+  phone      String?
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  organization   Organization    @relation(fields: [org_id], references: [id], onDelete: Cascade)
+  purchase_orders PurchaseOrder[]
+  products        Product[]
+  
+  @@index([org_id])
+  @@map("suppliers")
+}
+
+model PurchaseOrder {
+  id          String   @id @default(uuid())
+  org_id      String
+  supplier_id String
+  status      POStatus @default(draft)
+  total       Int      // Total in cents
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  organization Organization    @relation(fields: [org_id], references: [id], onDelete: Cascade)
+  supplier     Supplier        @relation(fields: [supplier_id], references: [id], onDelete: Restrict)
+  items        PurchaseOrderItem[]
+
+  @@index([org_id])
+  @@index([supplier_id])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderItem {
+  id                String   @id @default(uuid())
+  purchase_order_id String
+  product_id        String
+  location_id       String
+  qty_ordered       Int
+  qty_received      Int      @default(0)
+  unit_price        Int      // Unit price in cents at time of order
+
+  purchase_order PurchaseOrder @relation(fields: [purchase_order_id], references: [id], onDelete: Cascade)
+  product        Product       @relation(fields: [product_id], references: [id], onDelete: Restrict)
+  location       Location      @relation(fields: [location_id], references: [id], onDelete: Restrict)
+
+  @@index([purchase_order_id])
+  @@index([product_id])
+  @@index([location_id])
+  @@map("purchase_order_items")
 }

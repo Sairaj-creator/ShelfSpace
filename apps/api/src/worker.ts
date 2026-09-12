@@ -104,6 +104,40 @@ export async function processJobInline(name: string, data: any) {
           for (const user of product.organization.users) {
             console.log(`[Worker] Low stock alert for ${product.name} (SKU: ${product.sku}) sent to ${user.email}`);
           }
+
+          if (product.supplier_id) {
+            const existingPo = await prisma.purchaseOrder.findFirst({
+              where: {
+                org_id: product.org_id,
+                supplier_id: product.supplier_id,
+                status: { in: ['draft', 'sent', 'partially_received'] },
+                items: { some: { product_id: product.id } }
+              }
+            });
+
+            if (!existingPo) {
+              const poItems = lowStockLevels.map((il: any) => ({
+                product_id: product.id,
+                location_id: il.location_id,
+                qty_ordered: Math.max(10, il.low_stock_threshold - il.stock_qty + 10),
+                unit_price: product.price,
+              }));
+
+              const total = poItems.reduce((acc: number, item: any) => acc + (item.qty_ordered * item.unit_price), 0);
+
+              const po = await prisma.purchaseOrder.create({
+                data: {
+                  org_id: product.org_id,
+                  supplier_id: product.supplier_id,
+                  status: 'draft',
+                  total,
+                  items: { create: poItems }
+                }
+              });
+              console.log(`[Worker] Auto-suggested draft PO ${po.id} for product ${product.name}`);
+            }
+          }
+
           // Publish real-time SSE event for the organization
           if (redisConnection) {
             redisConnection.publish(
@@ -121,18 +155,43 @@ export async function processJobInline(name: string, data: any) {
         const org = await prisma.organization.findUnique({ where: { id: orgId } });
         
         const createdProducts = await prisma.$transaction(async (tx: any) => {
+          // Pre-filter duplicates
+          const incomingSkus = products.map((p: any) => String(p.sku).trim().toUpperCase());
+          const existingProducts = await tx.product.findMany({
+            where: { org_id: orgId, sku: { in: incomingSkus }, deleted_at: null },
+            select: { sku: true }
+          });
+          
+          const existingSkuSet = new Set(existingProducts.map((p: any) => p.sku));
+          
+          const validProducts: any[] = [];
+          const failedRows: any[] = [];
+          
+          for (let i = 0; i < products.length; i++) {
+            const item = products[i];
+            const normalizedSku = String(item.sku).trim().toUpperCase();
+            if (existingSkuSet.has(normalizedSku)) {
+              failedRows.push({ row: i + 1, sku: item.sku, reason: 'Duplicate SKU' });
+            } else {
+              validProducts.push({ ...item, originalIndex: i + 1, normalizedSku });
+            }
+          }
+
           if (org?.plan === 'free') {
             await tx.$executeRaw`SELECT id FROM organizations WHERE id = ${orgId} FOR UPDATE`;
-            const currentCount = await tx.product.count({ where: { org_id: orgId } });
-            if (currentCount + products.length > 25) {
+            const currentCount = await tx.product.count({ where: { org_id: orgId, deleted_at: null } });
+            if (currentCount + validProducts.length > 25) {
               const allowed = Math.max(0, 25 - currentCount);
-              throw new Error(`FREE_PLAN_BULK_LIMIT|${allowed}|${currentCount}|${products.length}`);
+              const limitExceeded = validProducts.splice(allowed);
+              for (const item of limitExceeded) {
+                failedRows.push({ row: item.originalIndex, sku: item.sku, reason: 'Free plan limit exceeded' });
+              }
             }
           }
 
           const inserted = [];
-          for (let i = 0; i < products.length; i++) {
-            const item = products[i];
+          for (let i = 0; i < validProducts.length; i++) {
+            const item = validProducts[i];
             const location = await tx.location.findFirst({
               where: { org_id: orgId },
               orderBy: { created_at: 'asc' }
@@ -142,7 +201,7 @@ export async function processJobInline(name: string, data: any) {
               data: {
                 org_id: orgId,
                 name: item.name,
-                sku: String(item.sku).trim().toUpperCase(),
+                sku: item.normalizedSku,
                 price: Number(item.price),
                 inventory_levels: location ? {
                   create: {
@@ -155,35 +214,49 @@ export async function processJobInline(name: string, data: any) {
             });
             inserted.push(p);
 
-            if (redisConnection && ((i + 1) % 10 === 0 || i === products.length - 1)) {
+            if (redisConnection && ((i + 1) % 10 === 0 || i === validProducts.length - 1)) {
               redisConnection.publish(
                 `org_events:${orgId}`,
-                JSON.stringify({ type: 'bulk_import_progress', progress: Math.round(((i + 1) / products.length) * 100) })
+                JSON.stringify({ type: 'bulk_import_progress', progress: Math.round(((i + 1) / validProducts.length) * 100) })
               ).catch(err => console.error(err));
             }
           }
 
-          await createAuditEntry(tx, {
-            orgId,
-            actorId: userId,
-            action: 'BULK_PRODUCTS_IMPORTED',
-            details: { count: inserted.length },
-          });
+          if (inserted.length > 0) {
+            await createAuditEntry(tx, {
+              orgId,
+              actorId: userId,
+              action: 'BULK_PRODUCTS_IMPORTED',
+              details: { count: inserted.length, failed_count: failedRows.length },
+            });
+          }
+
+          const responsePayload = {
+            status: 'completed',
+            created_count: inserted.length,
+            failed_count: failedRows.length,
+            failed_rows: failedRows,
+            products: inserted
+          };
 
           if (idempotencyKey) {
             await tx.idempotencyRecord.update({
               where: { org_id_key: { org_id: orgId, key: idempotencyKey } },
-              data: { response: { status: 'completed', created_count: inserted.length, products: inserted } }
+              data: { response: responsePayload }
             });
           }
 
-          return inserted;
+          return { inserted, failedRows, responsePayload };
         });
 
         if (redisConnection) {
           redisConnection.publish(
             `org_events:${orgId}`,
-            JSON.stringify({ type: 'bulk_import_completed', count: createdProducts.length })
+            JSON.stringify({ 
+              type: 'bulk_import_completed', 
+              count: createdProducts.inserted.length,
+              failed_count: createdProducts.failedRows.length
+            })
           ).catch(err => console.error(err));
         }
       } catch (error: any) {
@@ -192,9 +265,6 @@ export async function processJobInline(name: string, data: any) {
         let errorMessage = error.message;
         if (error.code === 'P2002') {
           errorMessage = 'One or more SKUs already exist in your product catalog';
-        } else if (errorMessage?.startsWith('FREE_PLAN_BULK_LIMIT')) {
-          const [_, allowed, current, length] = errorMessage.split('|');
-          errorMessage = `Bulk import of ${length} products exceeds free plan limit of 25 products (currently at ${current}). You can only add ${allowed} more product(s). Upgrade to Pro for unlimited products.`;
         }
 
         if (idempotencyKey) {

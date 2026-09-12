@@ -124,9 +124,9 @@ describe('Phase 5 Features & Security', () => {
       expect(res.status).toBe(202);
       expect(res.body.jobId).toBeDefined();
 
-      // Assert that first batch created 10 products and second batch hit plan limit error in background job
+      // Assert that first batch created 10 products and second batch partially succeeded up to the limit of 25
       const count = await prisma.product.count({ where: { org_id: orgId } });
-      expect(count).toBe(10); // First batch succeeded, second failed
+      expect(count).toBe(25); // First batch (10) succeeded, second batch (20) was truncated to 15
     });
 
     it('should successfully bulk import products and generate a transactional AuditLog entry via background job', async () => {
@@ -149,7 +149,7 @@ describe('Phase 5 Features & Security', () => {
       expect(logs.length).toBe(1);
       expect(logs[0].action).toBe('BULK_PRODUCTS_IMPORTED');
       expect(logs[0].actor_id).toBe(ownerUserId);
-      expect(JSON.parse(logs[0].details!)).toEqual({ count: 2 });
+      expect(JSON.parse(logs[0].details!)).toEqual({ count: 2, failed_count: 0 });
     });
   });
 
