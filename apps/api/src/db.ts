@@ -7,7 +7,7 @@ export const scopedPrisma = (orgId: string, options: { includeDeleted?: boolean 
     query: {
       $allModels: {
         async $allOperations({ model, operation, args, query }: any) {
-          const tenantModels = ['User', 'Product', 'Order', 'AuditLog', 'IdempotencyRecord', 'Supplier', 'PurchaseOrder'];
+          const tenantModels = ['User', 'Product', 'Order', 'AuditLog', 'IdempotencyRecord', 'Supplier', 'PurchaseOrder', 'InventoryTransfer'];
           const a = args as any;
           
           if (tenantModels.includes(model)) {

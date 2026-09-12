@@ -33,6 +33,12 @@ enum POStatus {
   received
 }
 
+enum TransferStatus {
+  in_transit
+  completed
+  cancelled
+}
+
 model Organization {
   id                  String   @id @default(uuid())
   name                String
@@ -49,6 +55,7 @@ model Organization {
   idempotency_records IdempotencyRecord[]
   suppliers Supplier[]
   purchase_orders PurchaseOrder[]
+  inventory_transfers InventoryTransfer[]
 
   @@map("organizations")
 }
@@ -100,6 +107,7 @@ model Product {
   order_items  OrderItem[]
   inventory_levels InventoryLevel[]
   purchase_order_items PurchaseOrderItem[]
+  inventory_transfers InventoryTransfer[]
 
   @@index([org_id])
   @@index([supplier_id])
@@ -179,6 +187,8 @@ model Location {
   inventory_levels InventoryLevel[]
   order_items      OrderItem[]
   purchase_order_items PurchaseOrderItem[]
+  transfers_out    InventoryTransfer[] @relation("TransferFromLocation")
+  transfers_in     InventoryTransfer[] @relation("TransferToLocation")
 
   @@index([org_id])
   @@map("locations")
@@ -199,6 +209,29 @@ model InventoryLevel {
   @@index([product_id])
   @@index([location_id])
   @@map("inventory_levels")
+}
+
+model InventoryTransfer {
+  id               String         @id @default(uuid())
+  org_id           String
+  product_id       String
+  from_location_id String
+  to_location_id   String
+  qty              Int
+  status           TransferStatus @default(in_transit)
+  created_at       DateTime       @default(now())
+  completed_at     DateTime?
+
+  organization  Organization @relation(fields: [org_id], references: [id], onDelete: Cascade)
+  product       Product      @relation(fields: [product_id], references: [id], onDelete: Restrict)
+  from_location Location     @relation("TransferFromLocation", fields: [from_location_id], references: [id], onDelete: Restrict)
+  to_location   Location     @relation("TransferToLocation", fields: [to_location_id], references: [id], onDelete: Restrict)
+
+  @@index([org_id])
+  @@index([product_id])
+  @@index([from_location_id])
+  @@index([to_location_id])
+  @@map("inventory_transfers")
 }
 
 model Supplier {

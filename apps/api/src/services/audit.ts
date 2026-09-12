@@ -10,7 +10,10 @@ export type AuditAction =
   | 'SUPPLIER_DELETED'
   | 'PO_CREATED'
   | 'PO_SENT'
-  | 'PO_RECEIVED';
+  | 'PO_RECEIVED'
+  | 'STOCK_TRANSFER_INITIATED'
+  | 'STOCK_TRANSFER_RECEIVED'
+  | 'STOCK_TRANSFER_CANCELLED';
 
 interface AuditParams {
   orgId: string;
