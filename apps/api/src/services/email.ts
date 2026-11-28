@@ -1,7 +1,5 @@
 import { getWebUrl } from '../lib/url';
 
-import { getWebUrl } from '../lib/url';
-
 export class EmailService {
   static async sendVerificationEmail(email: string, token: string): Promise<void> {
     try {
