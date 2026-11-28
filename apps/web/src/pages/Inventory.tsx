@@ -18,7 +18,7 @@ export function Inventory() {
   const [adjust, setAdjust] = useState({ product_id: '', location_id: '', qty_change: '' });
 
   const locations = useQuery<{ locations: Location[] }>({ queryKey: ['locations'], queryFn: () => getJson('/locations') });
-  const products = useQuery<{ products: Product[] }>({ queryKey: ['products'], queryFn: () => getJson('/products') });
+  const products = useQuery<{ products: Product[] }>({ queryKey: ['products', 'wrapped'], queryFn: () => getJson('/products') });
   const transfers = useQuery<{ transfers: Transfer[] }>({ queryKey: ['transfers'], queryFn: () => getJson('/inventory/transfers') });
 
   const locs = locations.data?.locations ?? [];

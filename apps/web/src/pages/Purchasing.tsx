@@ -20,7 +20,7 @@ export function Purchasing() {
   const suppliers = useQuery<Supplier[]>({ queryKey: ['suppliers'], queryFn: () => getJson('/suppliers') });
   const orders = useQuery<PurchaseOrder[]>({ queryKey: ['purchase-orders'], queryFn: () => getJson('/purchase-orders') });
   const locations = useQuery<{ locations: Location[] }>({ queryKey: ['locations'], queryFn: () => getJson('/locations') });
-  const products = useQuery<{ products: Product[] }>({ queryKey: ['products'], queryFn: () => getJson('/products') });
+  const products = useQuery<{ products: Product[] }>({ queryKey: ['products', 'wrapped'], queryFn: () => getJson('/products') });
 
   const productName = (id: string) => products.data?.products.find((p) => p.id === id)?.name ?? id.slice(0, 8);
   const locationName = (id: string) => locations.data?.locations.find((l) => l.id === id)?.name ?? id.slice(0, 8);
