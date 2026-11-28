@@ -197,6 +197,34 @@ describe('Layer 6 - Stripe Billing & Product Caps', () => {
       expect(res.status).toBe(200);
       expect(res.body.url).toBeDefined();
     });
+
+    it('should fall back to APP_URL for Stripe checkout redirect URLs when FRONTEND_URL is unset', async () => {
+      const prevFrontend = process.env.FRONTEND_URL;
+      const prevApp = process.env.APP_URL;
+      const createSpy = vi.spyOn(stripe.checkout.sessions, 'create');
+      createSpy.mockClear();
+      delete process.env.FRONTEND_URL;
+      process.env.APP_URL = 'https://shelfspace.onrender.com/';
+
+      try {
+        const res = await request(app)
+          .post('/billing/create-checkout-session')
+          .set('Authorization', `Bearer ${ownerToken}`);
+
+        expect(res.status).toBe(200);
+        expect(createSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            success_url: 'https://shelfspace.onrender.com/dashboard?success=true',
+            cancel_url: 'https://shelfspace.onrender.com/dashboard?canceled=true',
+          })
+        );
+      } finally {
+        if (prevFrontend === undefined) delete process.env.FRONTEND_URL;
+        else process.env.FRONTEND_URL = prevFrontend;
+        if (prevApp === undefined) delete process.env.APP_URL;
+        else process.env.APP_URL = prevApp;
+      }
+    });
   });
 
   describe('Stripe Webhooks', () => {

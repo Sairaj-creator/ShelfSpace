@@ -3,9 +3,10 @@ import { requireAuth } from '../middleware/tenant';
 import { requireRole } from '../middleware/role';
 import { Role } from '@prisma/client';
 import { prisma } from '../db';
-import { stripe } from '../lib/stripe';
+import { stripe, isStripeConfigured } from '../lib/stripe';
 import Stripe from 'stripe';
 import { enqueueJob } from '../lib/queue';
+import { getWebUrl } from '../lib/url';
 
 export const billingRouter = Router();
 
@@ -44,11 +45,14 @@ billingRouter.post('/create-checkout-session', async (req: Request, res: Respons
   try {
     const orgId = (req as any).orgId;
     const priceId = process.env.STRIPE_PRO_PRICE_ID;
+    if (!isStripeConfigured) {
+      return res.status(503).json({ error: 'Billing is not configured on this deployment' });
+    }
     if (!priceId) {
       console.error('STRIPE_PRO_PRICE_ID is missing');
       return res.status(500).json({ error: 'STRIPE_PRO_PRICE_ID is not configured' });
     }
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const frontendUrl = getWebUrl();
 
     const session = await stripe.checkout.sessions.create({
       payment_method_types: ['card'],

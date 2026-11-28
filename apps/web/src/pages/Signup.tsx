@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { apiFetch } from '../lib/api';
+import { AcceptInvite } from './AcceptInvite';
 
 export function Signup() {
+  const [searchParams] = useSearchParams();
+  const inviteToken = searchParams.get('invite');
+  const [needsVerification, setNeedsVerification] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [orgName, setOrgName] = useState('');
@@ -21,6 +25,8 @@ export function Signup() {
       });
 
       if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setNeedsVerification(data.email_verification_required !== false);
         setSuccess(true);
       } else {
         const errData = await res.json();
@@ -30,6 +36,8 @@ export function Signup() {
       setError('An error occurred');
     }
   };
+
+  if (inviteToken) return <AcceptInvite token={inviteToken} />;
 
   return (
     <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', backgroundColor: 'var(--bg-paper)' }}>
@@ -45,7 +53,10 @@ export function Signup() {
         {success ? (
           <div style={{ textAlign: 'center' }}>
             <div className="alert alert-success">
-              Signup successful! Please check your email for a verification link to log in.
+              {needsVerification
+                ? 'Signup successful! Please check your email for a verification link to log in.'
+                : 'Signup successful! Your account is ready.'}{' '}
+              {!needsVerification && <Link to="/login" style={{ color: 'var(--accent-ledger)', fontWeight: 600 }}>Log in</Link>}
             </div>
           </div>
         ) : (

@@ -1,5 +1,6 @@
 export type AuditAction =
   | 'USER_INVITED'
+  | 'USER_UPDATED'
   | 'USER_REMOVED'
   | 'ORDER_CANCELLED'
   | 'STOCK_UPDATED'

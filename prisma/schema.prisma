@@ -18,6 +18,7 @@ enum Role {
   owner
   admin
   staff
+  accountant
 }
 
 enum OrderStatus {
@@ -56,6 +57,9 @@ model Organization {
   suppliers Supplier[]
   purchase_orders PurchaseOrder[]
   inventory_transfers InventoryTransfer[]
+  api_keys ApiKey[]
+  webhook_endpoints WebhookEndpoint[]
+  webhook_deliveries WebhookDelivery[]
 
   @@map("organizations")
 }
@@ -81,11 +85,15 @@ model User {
   password_hash String
   role          Role
   created_at    DateTime @default(now())
+  location_id   String?
+  can_fulfill_orders Boolean @default(true)
 
   organization Organization @relation(fields: [org_id], references: [id], onDelete: Cascade)
+  location     Location?    @relation(fields: [location_id], references: [id], onDelete: SetNull)
   refresh_tokens RefreshToken[]
 
   @@index([org_id])
+  @@index([location_id])
   @@map("users")
 }
 
@@ -189,6 +197,7 @@ model Location {
   purchase_order_items PurchaseOrderItem[]
   transfers_out    InventoryTransfer[] @relation("TransferFromLocation")
   transfers_in     InventoryTransfer[] @relation("TransferToLocation")
+  staff_members    User[]
 
   @@index([org_id])
   @@map("locations")
@@ -286,4 +295,61 @@ model PurchaseOrderItem {
   @@index([product_id])
   @@index([location_id])
   @@map("purchase_order_items")
+}
+
+// Server-to-server credentials. Only a SHA-256 hash of the secret is stored; the
+// plaintext is shown exactly once at creation time.
+model ApiKey {
+  id           String    @id @default(uuid())
+  org_id       String
+  name         String
+  key_prefix   String
+  key_hash     String    @unique
+  scopes       String[]
+  created_by   String
+  last_used_at DateTime?
+  revoked_at   DateTime?
+  created_at   DateTime  @default(now())
+
+  organization Organization @relation(fields: [org_id], references: [id], onDelete: Cascade)
+
+  @@index([org_id])
+  @@map("api_keys")
+}
+
+model WebhookEndpoint {
+  id         String   @id @default(uuid())
+  org_id     String
+  url        String
+  secret     String
+  events     String[]
+  active     Boolean  @default(true)
+  created_at DateTime @default(now())
+
+  organization Organization      @relation(fields: [org_id], references: [id], onDelete: Cascade)
+  deliveries   WebhookDelivery[]
+
+  @@index([org_id])
+  @@map("webhook_endpoints")
+}
+
+model WebhookDelivery {
+  id              String    @id @default(uuid())
+  org_id          String
+  endpoint_id     String
+  event           String
+  payload         Json
+  status          String    @default("pending") // pending | success | failed
+  attempts        Int       @default(0)
+  response_status Int?
+  last_error      String?
+  created_at      DateTime  @default(now())
+  delivered_at    DateTime?
+
+  organization Organization    @relation(fields: [org_id], references: [id], onDelete: Cascade)
+  endpoint     WebhookEndpoint @relation(fields: [endpoint_id], references: [id], onDelete: Cascade)
+
+  @@index([org_id])
+  @@index([endpoint_id])
+  @@map("webhook_deliveries")
 }

@@ -1,12 +1,12 @@
 import { Router, Request, Response } from 'express';
 import { requireAuth } from '../middleware/tenant';
-import { requireRole } from '../middleware/role';
+import { requireAnyRole } from '../middleware/role';
 import { Role } from '@prisma/client';
 
 export const auditRouter = Router();
 
 auditRouter.use(requireAuth);
-auditRouter.use(requireRole(Role.owner));
+auditRouter.use(requireAnyRole([Role.owner, Role.accountant]));
 
 // GET /audit-logs
 auditRouter.get('/', async (req: Request, res: Response): Promise<any> => {

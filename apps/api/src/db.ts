@@ -7,7 +7,7 @@ export const scopedPrisma = (orgId: string, options: { includeDeleted?: boolean 
     query: {
       $allModels: {
         async $allOperations({ model, operation, args, query }: any) {
-          const tenantModels = ['User', 'Product', 'Order', 'AuditLog', 'IdempotencyRecord', 'Supplier', 'PurchaseOrder', 'InventoryTransfer'];
+          const tenantModels = ['User', 'Product', 'Order', 'AuditLog', 'IdempotencyRecord', 'Supplier', 'PurchaseOrder', 'InventoryTransfer', 'Location', 'ApiKey', 'WebhookEndpoint', 'WebhookDelivery'];
           const a = args as any;
           
           if (tenantModels.includes(model)) {
@@ -29,8 +29,9 @@ export const scopedPrisma = (orgId: string, options: { includeDeleted?: boolean 
           }
 
           if (model === 'OrderItem') {
-            if (['findMany', 'findFirst', 'count', 'aggregate'].includes(operation)) {
-              a.where = { ...(a.where || {}), order: { org_id: orgId } };
+            if (['findMany', 'findFirst', 'count', 'aggregate', 'groupBy'].includes(operation)) {
+              // AND (not spread) so a caller-supplied `order` filter cannot clobber the tenant filter
+              a.where = { AND: [a.where || {}, { order: { org_id: orgId } }] };
             } else if (['findUnique', 'update', 'delete'].includes(operation)) {
               // Prisma requires unique where for these; we must pre-check ownership
               const id = a.where?.id;
@@ -60,8 +61,8 @@ export const scopedPrisma = (orgId: string, options: { includeDeleted?: boolean 
           }
 
           if (model === 'InventoryLevel') {
-            if (['findMany', 'findFirst', 'count', 'aggregate'].includes(operation)) {
-              a.where = { ...(a.where || {}), product: { org_id: orgId } };
+            if (['findMany', 'findFirst', 'count', 'aggregate', 'groupBy'].includes(operation)) {
+              a.where = { AND: [a.where || {}, { product: { org_id: orgId } }] };
             } else if (['findUnique', 'update', 'delete'].includes(operation)) {
               const id = a.where?.id;
               if (id) {
@@ -96,8 +97,8 @@ export const scopedPrisma = (orgId: string, options: { includeDeleted?: boolean 
           }
 
           if (model === 'PurchaseOrderItem') {
-            if (['findMany', 'findFirst', 'count', 'aggregate'].includes(operation)) {
-              a.where = { ...(a.where || {}), purchase_order: { org_id: orgId } };
+            if (['findMany', 'findFirst', 'count', 'aggregate', 'groupBy'].includes(operation)) {
+              a.where = { AND: [a.where || {}, { purchase_order: { org_id: orgId } }] };
             } else if (['findUnique', 'update', 'delete'].includes(operation)) {
               const id = a.where?.id;
               if (id) {

@@ -3,12 +3,14 @@ import { redisConnection } from './lib/redis';
 import { prisma } from './db';
 import { createAuditEntry } from './services/audit';
 import Stripe from 'stripe';
+import { deliverWebhook, emitWebhookEvent } from './services/webhooks';
+import { deliverEmail } from './services/email';
 
 export async function processJobInline(name: string, data: any) {
   switch (name) {
     case 'sendEmail': {
-      // Simulate sending email
       console.log(`[Worker] Sending email to ${data.to}: ${data.subject}`);
+      await deliverEmail(data);
       break;
     }
     case 'stripeWebhook': {
@@ -83,6 +85,10 @@ export async function processJobInline(name: string, data: any) {
       }
       break;
     }
+    case 'webhookDelivery': {
+      await deliverWebhook(data.deliveryId);
+      break;
+    }
     case 'lowStockAlert': {
       const { productId } = data;
       const product = await prisma.product.findUnique({
@@ -137,6 +143,17 @@ export async function processJobInline(name: string, data: any) {
               console.log(`[Worker] Auto-suggested draft PO ${po.id} for product ${product.name}`);
             }
           }
+
+          await emitWebhookEvent(product.org_id, 'stock.low', {
+            product_id: product.id,
+            name: product.name,
+            sku: product.sku,
+            levels: lowStockLevels.map((il: any) => ({
+              location_id: il.location_id,
+              stock_qty: il.stock_qty,
+              low_stock_threshold: il.low_stock_threshold,
+            })),
+          });
 
           // Publish real-time SSE event for the organization
           if (redisConnection) {
@@ -295,7 +312,7 @@ export async function processJobInline(name: string, data: any) {
 // Don't initialize BullMQ worker during tests to avoid connecting to redis
 export let worker: Worker | null = null;
 
-if (process.env.NODE_ENV !== 'test') {
+if (process.env.NODE_ENV !== 'test' && redisConnection) {
   worker = new Worker(
     'jobsQueue',
     async (job: Job) => {

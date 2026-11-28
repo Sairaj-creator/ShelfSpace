@@ -1,14 +1,17 @@
 import Redis from 'ioredis';
 
-const redisUrl = process.env.REDIS_URL || 'redis://localhost:6379';
+// Redis is optional. With REDIS_URL set, background jobs run on a BullMQ queue and live SSE events
+// are fanned out through pub/sub. Without it (or under test), jobs run in-process and SSE is a no-op.
+const redisUrl = process.env.REDIS_URL;
+const redisEnabled = process.env.NODE_ENV !== 'test' && !!redisUrl;
 
-export const redisConnection = process.env.NODE_ENV === 'test'
-  ? (null as unknown as Redis)
-  : new Redis(redisUrl, { maxRetriesPerRequest: null });
+export const redisConnection = redisEnabled
+  ? new Redis(redisUrl as string, { maxRetriesPerRequest: null })
+  : (null as unknown as Redis);
 
-export const redisSubscriber = process.env.NODE_ENV === 'test'
-  ? (null as unknown as Redis)
-  : new Redis(redisUrl, { maxRetriesPerRequest: null });
+export const redisSubscriber = redisEnabled
+  ? new Redis(redisUrl as string, { maxRetriesPerRequest: null })
+  : (null as unknown as Redis);
 
 if (redisConnection) {
   redisConnection.on('error', (err) => {

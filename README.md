@@ -1,167 +1,105 @@
 # 📦 ShelfSpace
 
-> **Enterprise-Grade Multi-Tenant Inventory & Order Management Platform**
+> **Multi-tenant inventory, order and purchasing platform for small online sellers**
 
 ![Node.js](https://img.shields.io/badge/Node.js-v20%2B-green?logo=nodedotjs)
-![TypeScript](https://img.shields.io/badge/TypeScript-v5.0-blue?logo=typescript)
-![React](https://img.shields.io/badge/React-v18.0-61DAFB?logo=react)
-![Express](https://img.shields.io/badge/Express-v4.18-000000?logo=express)
-![Prisma](https://img.shields.io/badge/Prisma-v5.22-2D3748?logo=prisma)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-v16-4169E1?logo=postgresql)
-![Vitest](https://img.shields.io/badge/Vitest-Passing-success?logo=vitest)
-![Playwright](https://img.shields.io/badge/Playwright-E2E_Verified-2EAD33?logo=playwright)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-blue?logo=typescript)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react)
+![Express](https://img.shields.io/badge/Express-4-000000?logo=express)
+![Prisma](https://img.shields.io/badge/Prisma-5.22-2D3748?logo=prisma)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql)
+![Tests](https://img.shields.io/badge/API_tests-125_passing-success?logo=vitest)
 ![License](https://img.shields.io/badge/License-MIT-purple)
 
 ---
 
 ## 🚀 Overview
 
-**ShelfSpace** is a modern, high-performance B2B SaaS application designed for multi-tenant inventory control, automated order processing, and subscription management. Built with a production-ready monorepo structure, ShelfSpace enforces strict database-level physical tenant isolation (`org_id`), role-based access control (RBAC), and automated billing via Stripe.
+ShelfSpace lets a small business track **products, stock across multiple warehouses, sales orders,
+suppliers and purchase orders**, with team roles, Stripe subscription billing, a public API, outbound
+webhooks and reporting. Every business is an isolated tenant: the data layer enforces `org_id` scoping
+on every query so one customer can never see another's data.
+
+📚 **New to the codebase?** Start with the [Project Guide](docs/PROJECT_GUIDE.md).
+🚢 **Deploying?** See [Deployment](docs/DEPLOYMENT.md) (one-click Render Blueprint included).
 
 ---
 
 ## ✨ Features
 
-- 🔒 **Strict Multi-Tenancy**: Automated tenant query injection via Prisma middleware extensions (`scopedPrisma`), preventing cross-tenant data leaks.
-- 🔑 **Secure Authentication**: JWT Access Tokens (15m) + HttpOnly Refresh Cookies (7d), featuring automated silent refresh queuing.
-- 🛡️ **Role-Based Access Control (RBAC)**: Fine-grained permissions (`owner` vs `staff`) guarding deletion and management endpoints.
-- 📊 **Real-time Analytics**: Server-side SQL aggregations (`Prisma.aggregate`) for revenue tracking and dynamic low-stock alerts.
-- 💳 **Stripe Billing Integration**: Automated checkout sessions, tier enforcement (free tier cap at 25 products), and Stripe Webhook signature verification.
-- ⚡ **Rate Limiting**: Brute-force protection on authentication routes powered by `express-rate-limit`.
-- 🧪 **Full Test Coverage**: 100% green test suite — 69 Vitest backend integration tests and Playwright E2E browser automation.
+| Area | Highlights |
+|---|---|
+| 🔒 **Multi-tenancy** | `scopedPrisma(orgId)` injects tenant filters on every query; cross-tenant access tests in every suite |
+| 🔑 **Auth** | JWT access tokens (15 min) + rotating httpOnly refresh cookies (7 d), email verification, password reset, team invites |
+| 🛡️ **Roles** | `owner`, `admin`, `staff`, `accountant` (read-only); staff can be limited to one location or made view-only |
+| 📦 **Products & orders** | CRUD, soft deletes, SKU rules, server-side totals, bulk CSV import (per-row results), CSV export, idempotency keys |
+| 🏭 **Inventory** | Multiple locations, per-location stock, adjustments, atomic transfers with an *in transit* state |
+| 🧾 **Purchasing** | Suppliers, purchase orders (draft → sent → partially received → received), auto-suggested draft POs on low stock |
+| 📊 **Reporting** | Revenue dashboard, P&L by date range (+CSV), sell-through, days-of-stock, reorder-point forecasting |
+| 🔌 **Integrations** | API keys + read-only public API (`/public/v1`); HMAC-signed, retried outbound webhooks (`order.created`, `order.fulfilled`, `stock.low`) |
+| 💳 **Billing** | Stripe Checkout + signature-verified webhooks; free plan capped at 25 products, enforced server-side |
+| 🧾 **Audit & realtime** | Transactional audit log; live updates over server-sent events |
+| ⚡ **Ops** | Rate limiting, helmet, BullMQ background jobs (Redis optional), Docker Compose, GitHub Actions CI |
 
 ---
 
-## 🏗️ Architecture & Monorepo Structure
+## 🏗️ Repository layout
 
 ```text
 ShelfSpace/
 ├── apps/
-│   ├── api/             # Express.js REST API + Prisma ORM + Vitest Suite
-│   └── web/             # React + Vite SPA + Playwright E2E Suite
-├── packages/
-│   └── shared-types/    # Shared TypeScript contracts and interfaces
-├── prisma/
-│   ├── schema.prisma    # Multi-tenant PostgreSQL Data Schema
-│   └── seed.ts          # Multi-tenant test seed data
-├── docker-compose.yml   # PostgreSQL + API containerization
-└── README.md
+│   ├── api/             Express + Prisma API, background worker, Vitest suites
+│   └── web/             React + Vite SPA, Playwright specs
+├── packages/shared-types/
+├── prisma/              schema.prisma, migrations/, seed.ts
+├── docs/                PROJECT_GUIDE.md, DEPLOYMENT.md
+├── docker-compose.yml   Postgres + Redis + API for local dev
+├── render.yaml          Render Blueprint (API + web + Postgres + Redis)
+└── .github/workflows/   CI
 ```
 
 ---
 
-## 🗄️ Database Schema
+## 🛠️ Quick start
 
-```mermaid
-erDiagram
-    ORGANIZATION ||--o{ USER : "has members"
-    ORGANIZATION ||--o{ PRODUCT : "owns"
-    ORGANIZATION ||--o{ ORDER : "processes"
-    ORDER ||--o{ ORDER_ITEM : "contains"
-    PRODUCT ||--o{ ORDER_ITEM : "referenced in"
-
-    ORGANIZATION {
-        string id PK
-        string name
-        string plan
-        string subscription_status
-    }
-
-    USER {
-        string id PK
-        string org_id FK
-        string email
-        string role
-    }
-
-    PRODUCT {
-        string id PK
-        string org_id FK
-        string name
-        string sku
-        int price
-        int stock_qty
-    }
-
-    ORDER {
-        string id PK
-        string org_id FK
-        string customer_name
-        int total
-        string status
-    }
-```
-
----
-
-## 🛠️ Quick Start & Local Setup
-
-### Prerequisites
-
-- **Node.js**: `v18+`
-- **npm**: `v9+`
-- **PostgreSQL**: `v15+` (or Docker)
-
-### 1. Clone & Install Dependencies
+**Prerequisites:** Node.js 20.19+ (22 recommended), npm 9+, PostgreSQL 15+ (or Docker). Redis is optional.
 
 ```bash
 git clone https://github.com/Sairaj-creator/ShelfSpace.git
 cd ShelfSpace
 npm install
+cp .env.example .env            # edit DATABASE_URL and JWT_SECRET
+docker compose up -d postgres redis   # skip if you already have Postgres
+npx prisma migrate deploy       # create the tables
+npx prisma db seed              # optional demo data: owner@artisan.com / password123
+npm run dev                     # API http://localhost:3000, web http://localhost:5173
 ```
 
-### 2. Environment Configuration
-
-Create a `.env` file in the project root:
-
-```env
-PORT=3000
-DATABASE_URL=postgresql://shelfspace:shelfspace_password@localhost:5432/shelfspace?schema=public
-JWT_SECRET=super_secret_jwt_key
-STRIPE_SECRET_KEY=sk_test_mock
-STRIPE_WEBHOOK_SECRET=whsec_mock
-```
-
-### 3. Database Initialization
-
-```bash
-# Push schema migrations
-npx prisma migrate dev
-
-# Seed multi-tenant data
-npx prisma db seed
-```
-
-### 4. Run Development Servers
-
-```bash
-# Run both Backend API and Frontend Web concurrently
-npm run dev
-```
-
-- **Frontend Application**: `http://localhost:5173`
-- **Backend API**: `http://localhost:3000`
+Without an email provider configured, verification links are printed in the API console; set
+`AUTO_VERIFY_EMAIL=true` in `.env` to skip verification while developing. All variables are documented
+in [`.env.example`](.env.example) and the [Project Guide](docs/PROJECT_GUIDE.md#12-configuration-reference).
 
 ---
 
-## 🧪 Running Tests
-
-### Backend Unit & Integration Tests (Vitest)
+## 🧪 Tests
 
 ```bash
-cd apps/api
-npx vitest run --fileParallelism=false
+npm test -w apps/api               # 125 Vitest + Supertest integration tests (uses your DATABASE_URL — dev DB only!)
+cd apps/web && npx playwright test # end-to-end browser tests (starts both dev servers)
 ```
 
-### Frontend End-to-End Tests (Playwright)
+> If Vitest reports "No test suite found" for every file, run `npx prisma generate` and retry.
 
-```bash
-cd apps/web
-npx playwright test
-```
+---
+
+## 🚢 Deploy
+
+Push to GitHub, then in Render choose **New → Blueprint** and select this repo — `render.yaml` provisions
+the web service (API + built web app), Postgres and Redis. Details, environment variables, Stripe/email
+setup and a Vercel variant are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ---
 
 ## 📜 License
 
-Distributed under the **MIT License**. See `LICENSE` for more information.
+Distributed under the **MIT License**.

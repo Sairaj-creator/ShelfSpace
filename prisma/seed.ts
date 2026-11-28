@@ -4,9 +4,16 @@ import bcrypt from 'bcrypt';
 const prisma = new PrismaClient();
 
 async function main() {
+  // This script WIPES the database. Refuse to run against production unless explicitly forced.
+  if (process.env.NODE_ENV === 'production' && process.env.SEED_FORCE !== 'true') {
+    throw new Error('Refusing to seed (and wipe) a production database. Set SEED_FORCE=true to override.');
+  }
+
   // Clean DB
   await prisma.orderItem.deleteMany();
   await prisma.order.deleteMany();
+  await prisma.inventoryTransfer.deleteMany();
+  await prisma.purchaseOrderItem.deleteMany();
   await prisma.product.deleteMany();
   await prisma.user.deleteMany();
   await prisma.organization.deleteMany();
@@ -21,8 +28,8 @@ async function main() {
       subscription_status: 'active',
       users: {
         create: [
-          { email: 'owner@artisan.com', password_hash: passwordHash, role: Role.owner },
-          { email: 'staff@artisan.com', password_hash: passwordHash, role: Role.staff },
+          { email: 'owner@artisan.com', password_hash: passwordHash, role: Role.owner, email_verified: true },
+          { email: 'staff@artisan.com', password_hash: passwordHash, role: Role.staff, email_verified: true },
         ],
       },
       locations: {
@@ -65,7 +72,7 @@ async function main() {
       plan: Plan.free,
       users: {
         create: [
-          { email: 'owner@digitalprints.com', password_hash: passwordHash, role: Role.owner },
+          { email: 'owner@digitalprints.com', password_hash: passwordHash, role: Role.owner, email_verified: true },
         ],
       },
       locations: {

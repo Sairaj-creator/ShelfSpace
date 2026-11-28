@@ -5,6 +5,7 @@ node_modules/
 .env
 .env.*
 !.env.example
+!apps/web/.env.production
 
 # Build and output directories
 dist/

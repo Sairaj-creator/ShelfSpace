@@ -49,6 +49,18 @@ export function CommandPalette() {
               <Command.Item onSelect={() => runCommand(() => navigate('/orders'))}>
                 Orders
               </Command.Item>
+              <Command.Item onSelect={() => runCommand(() => navigate('/inventory'))}>
+                Inventory & Locations
+              </Command.Item>
+              <Command.Item onSelect={() => runCommand(() => navigate('/purchasing'))}>
+                Suppliers & Purchase Orders
+              </Command.Item>
+              <Command.Item onSelect={() => runCommand(() => navigate('/reports'))}>
+                Reports & Forecasting
+              </Command.Item>
+              <Command.Item onSelect={() => runCommand(() => navigate('/integrations'))}>
+                Integrations (API keys, webhooks)
+              </Command.Item>
               <Command.Item onSelect={() => runCommand(() => navigate('/settings'))}>
                 Settings & Team
               </Command.Item>

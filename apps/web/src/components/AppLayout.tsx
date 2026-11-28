@@ -6,6 +6,17 @@ import { useEffect, useState } from 'react';
 import { Menu } from 'lucide-react';
 import { CommandPalette } from './CommandPalette';
 
+const NAV_ITEMS = [
+  { to: '/dashboard', label: 'Dashboard' },
+  { to: '/products', label: 'Products' },
+  { to: '/orders', label: 'Orders' },
+  { to: '/inventory', label: 'Inventory' },
+  { to: '/purchasing', label: 'Purchasing' },
+  { to: '/reports', label: 'Reports' },
+  { to: '/integrations', label: 'Integrations' },
+  { to: '/settings', label: 'Settings' },
+];
+
 export function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -68,34 +79,16 @@ export function AppLayout() {
         </div>
         
         <nav className="manifest-nav">
-          <Link 
-            to="/dashboard" 
-            className={`manifest-nav-item ${location.pathname === '/dashboard' ? 'active' : ''}`}
-          >
-            <span className="manifest-nav-num">01.</span>
-            <span>Dashboard</span>
-          </Link>
-          <Link 
-            to="/products" 
-            className={`manifest-nav-item ${location.pathname === '/products' ? 'active' : ''}`}
-          >
-            <span className="manifest-nav-num">02.</span>
-            <span>Products</span>
-          </Link>
-          <Link 
-            to="/orders" 
-            className={`manifest-nav-item ${location.pathname === '/orders' ? 'active' : ''}`}
-          >
-            <span className="manifest-nav-num">03.</span>
-            <span>Orders</span>
-          </Link>
-          <Link 
-            to="/settings" 
-            className={`manifest-nav-item ${location.pathname === '/settings' ? 'active' : ''}`}
-          >
-            <span className="manifest-nav-num">04.</span>
-            <span>Settings</span>
-          </Link>
+          {NAV_ITEMS.map((item, i) => (
+            <Link
+              key={item.to}
+              to={item.to}
+              className={`manifest-nav-item ${location.pathname === item.to ? 'active' : ''}`}
+            >
+              <span className="manifest-nav-num">{String(i + 1).padStart(2, '0')}.</span>
+              <span>{item.label}</span>
+            </Link>
+          ))}
         </nav>
 
         <div className="manifest-footer">

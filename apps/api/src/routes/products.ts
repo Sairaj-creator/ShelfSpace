@@ -154,7 +154,7 @@ productsRouter.get('/:id', async (req: Request, res: Response): Promise<any> => 
 });
 
 // POST /products
-productsRouter.post('/', async (req: Request, res: Response): Promise<any> => {
+productsRouter.post('/', requireRole(Role.staff), async (req: Request, res: Response): Promise<any> => {
   try {
     const db = (req as any).db;
     const { name, sku, price, stock_qty, low_stock_threshold, supplier_id } = req.body;
@@ -234,7 +234,7 @@ productsRouter.post('/', async (req: Request, res: Response): Promise<any> => {
 });
 
 // POST /products/bulk (Bulk import CSV payload)
-productsRouter.post('/bulk', async (req: Request, res: Response): Promise<any> => {
+productsRouter.post('/bulk', requireRole(Role.staff), async (req: Request, res: Response): Promise<any> => {
   try {
     const orgId = (req as any).orgId;
     const db = (req as any).db;
@@ -308,7 +308,7 @@ productsRouter.post('/bulk', async (req: Request, res: Response): Promise<any> =
 });
 
 // PUT /products/:id
-productsRouter.put('/:id', async (req: Request, res: Response): Promise<any> => {
+productsRouter.put('/:id', requireRole(Role.staff), async (req: Request, res: Response): Promise<any> => {
   try {
     const db = (req as any).db;
     const { name, sku, price, stock_qty, low_stock_threshold, supplier_id } = req.body;

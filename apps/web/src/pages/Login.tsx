@@ -56,7 +56,10 @@ export function Login() {
           <button type="submit" className="btn-primary" style={{ width: '100%', marginTop: '1.25rem' }}>Log In</button>
         </form>
         
-        <p style={{ marginTop: '1.25rem', textAlign: 'center', fontSize: '0.875rem', color: 'var(--text-muted)' }}>
+        <p style={{ marginTop: '1rem', textAlign: 'center', fontSize: '0.875rem' }}>
+          <Link to="/forgot-password" style={{ color: 'var(--accent-ledger)', fontWeight: 600 }}>Forgot your password?</Link>
+        </p>
+        <p style={{ marginTop: '0.5rem', textAlign: 'center', fontSize: '0.875rem', color: 'var(--text-muted)' }}>
           Don't have an account? <Link to="/signup" style={{ color: 'var(--accent-ledger)', fontWeight: 600 }}>Sign up</Link>
         </p>
       </div>

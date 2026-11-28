@@ -1,8 +1,10 @@
 import { Router, Request, Response } from 'express';
 import { requireAuth } from '../middleware/tenant';
 import { enqueueJob } from '../lib/queue';
+import { emitWebhookEvent } from '../services/webhooks';
 import { redisConnection } from '../lib/redis';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, Role } from '@prisma/client';
+import { getOrderAccess, orderVisibleToAccess } from '../lib/access';
 
 export const ordersRouter = Router();
 
@@ -23,10 +25,16 @@ ordersRouter.get('/', async (req: Request, res: Response): Promise<any> => {
     const limitParam = req.query.limit as string;
     const statusParam = req.query.status as string;
 
+    const access = await getOrderAccess(db, (req as any).user.userId);
+    const locationScope = access && access.role === Role.staff && access.location_id
+      ? { items: { some: { location_id: access.location_id } } }
+      : {};
+
     if (!pageParam && !limitParam && !statusParam) {
       const orders = await db.order.findMany({
+        where: locationScope,
         orderBy: { created_at: 'desc' },
-        include: { 
+        include: {
           items: {
             include: { product: true }
           }
@@ -39,7 +47,7 @@ ordersRouter.get('/', async (req: Request, res: Response): Promise<any> => {
     const limit = Math.min(100, Math.max(1, parseInt(limitParam || '20', 10)));
     const skip = (page - 1) * limit;
 
-    const where: any = statusParam ? { status: statusParam } : {};
+    const where: any = { ...locationScope, ...(statusParam ? { status: statusParam } : {}) };
 
     const [orders, total] = await Promise.all([
       db.order.findMany({
@@ -118,13 +126,19 @@ ordersRouter.get('/:id', async (req: Request, res: Response): Promise<any> => {
     const db = (req as any).db;
     const order = await db.order.findUnique({
       where: { id: req.params.id },
-      include: { 
+      include: {
         items: {
           include: { product: true }
         }
       }
     });
     if (!order) return res.status(404).json({ error: 'Order not found' });
+
+    const access = await getOrderAccess(db, (req as any).user.userId);
+    if (!access || !orderVisibleToAccess(order, access)) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+
     return res.json({ order });
   } catch (error) {
     console.error(error);
@@ -138,7 +152,16 @@ ordersRouter.post('/', async (req: Request, res: Response): Promise<any> => {
     const orgId = (req as any).orgId;
     const db = (req as any).db;
     const { customer_name, items } = req.body;
-    
+
+    const access = await getOrderAccess(db, (req as any).user.userId);
+    if (access?.role === Role.accountant) {
+      return res.status(403).json({ error: 'Accountant role is read-only and cannot create orders' });
+    }
+    if (access?.role === Role.staff && !access.can_fulfill_orders) {
+      return res.status(403).json({ error: 'This staff account is view-only and cannot fulfill orders' });
+    }
+    const restrictToLocationId = access?.role === Role.staff ? access.location_id : null;
+
     if (!customer_name || !items || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'Missing customer_name or items array' });
     }
@@ -175,14 +198,23 @@ ordersRouter.post('/', async (req: Request, res: Response): Promise<any> => {
           throw new Error(`Product not found or unauthorized (ID: ${item.product_id})`);
         }
 
-        // Find a location with sufficient stock
+        // Find a location with sufficient stock; a location-scoped staff member
+        // may only fulfill from their own assigned warehouse
         const inventory = await tx.inventoryLevel.findFirst({
-          where: { product_id: product.id, stock_qty: { gte: item.qty } },
+          where: {
+            product_id: product.id,
+            stock_qty: { gte: item.qty },
+            ...(restrictToLocationId ? { location_id: restrictToLocationId } : {})
+          },
           orderBy: { stock_qty: 'desc' } // Auto-allocate from location with most stock
         });
 
         if (!inventory) {
-          throw new Error(`Insufficient stock at any single location for product ${product.name}`);
+          throw new Error(
+            restrictToLocationId
+              ? `Insufficient stock at your assigned location for product ${product.name}`
+              : `Insufficient stock at any single location for product ${product.name}`
+          );
         }
 
         try {
@@ -241,6 +273,8 @@ ordersRouter.post('/', async (req: Request, res: Response): Promise<any> => {
       await enqueueJob('lowStockAlert', { productId });
     }
 
+    await emitWebhookEvent(orgId, 'order.created', order.order);
+
     return res.status(201).json({ order: order.order });
   } catch (error: any) {
     const idempotencyKey = req.header('Idempotency-Key');
@@ -271,11 +305,22 @@ ordersRouter.patch('/:id/status', async (req: Request, res: Response): Promise<a
       return res.status(400).json({ error: 'Invalid status. Must be pending, fulfilled, or cancelled' });
     }
 
-    const existing = await db.order.findUnique({ 
+    const existing = await db.order.findUnique({
       where: { id: req.params.id },
       include: { items: true }
     });
     if (!existing) return res.status(404).json({ error: 'Order not found' });
+
+    const access = await getOrderAccess(db, (req as any).user.userId);
+    if (!access || !orderVisibleToAccess(existing, access)) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+    if (access.role === Role.accountant) {
+      return res.status(403).json({ error: 'Accountant role is read-only and cannot modify orders' });
+    }
+    if (access.role === Role.staff && !access.can_fulfill_orders) {
+      return res.status(403).json({ error: 'This staff account is view-only and cannot fulfill orders' });
+    }
 
     if (existing.status === 'cancelled') {
       return res.status(400).json({ error: 'Cannot modify a cancelled order' });
@@ -346,6 +391,10 @@ ordersRouter.patch('/:id/status', async (req: Request, res: Response): Promise<a
       return resOrder;
     });
 
+    if (updated.status === 'fulfilled' && existing.status !== 'fulfilled') {
+      await emitWebhookEvent(orgId, 'order.fulfilled', updated);
+    }
+
     if (redisConnection) {
       redisConnection.publish(
         `org_events:${orgId}`,
@@ -367,11 +416,22 @@ ordersRouter.delete('/:id', async (req: Request, res: Response): Promise<any> =>
     const currentUser = (req as any).user;
     const orgId = (req as any).orgId;
 
-    const existing = await db.order.findUnique({ 
+    const existing = await db.order.findUnique({
       where: { id: req.params.id },
       include: { items: true }
     });
     if (!existing) return res.status(404).json({ error: 'Order not found' });
+
+    const access = await getOrderAccess(db, currentUser.userId);
+    if (!access || !orderVisibleToAccess(existing, access)) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+    if (access.role === Role.accountant) {
+      return res.status(403).json({ error: 'Accountant role is read-only and cannot delete orders' });
+    }
+    if (access.role === Role.staff && !access.can_fulfill_orders) {
+      return res.status(403).json({ error: 'This staff account is view-only and cannot fulfill orders' });
+    }
 
     await db.$transaction(async (tx: any) => {
       // Serialize access to prevent race conditions with PATCH /status

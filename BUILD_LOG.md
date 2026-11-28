@@ -78,3 +78,14 @@ The lesson: for multi-tenant SaaS, isolation must be structural and not rely on 
 7. **Multi-currency support** — prices are stored as integer cents with no currency column, which is fine for a US-only demo but not for "enterprise-grade" as the README claims.
 
 8. **Warehouse / location tracking** — the "ShelfSpace" name implies bin/shelf/location tracking that doesn't exist yet. Would add a `Location` model with `Product → LocationStock` linking stock quantities to physical locations.
+
+> **Update — Phase 2 (Layers 8–13) and deployment readiness.** Several items above have since been
+> built: refresh-token rotation/revocation (`refresh_tokens`), a BullMQ job queue, soft deletes,
+> idempotency keys, an `admin` role (plus `accountant`), and locations/inventory levels. Layers 9–13 added
+> suppliers and purchase orders, atomic multi-warehouse transfers with an in-transit state, granular roles
+> and location-scoped staff, API-key authentication with a read-only public API, signed and retried
+> outbound webhooks (`order.created`, `order.fulfilled`, `stock.low`), and reporting/forecasting
+> (sell-through, days-of-stock, reorder points, P&L with CSV export). Real email delivery (Resend) is now
+> supported, Redis is optional (jobs fall back to in-process), and the app can be served from a single
+> origin for deployment (see `render.yaml`). 125 API tests and 3 Playwright specs pass. See
+> `docs/PROJECT_GUIDE.md` for the full walkthrough and `docs/DEPLOYMENT.md` for deployment.

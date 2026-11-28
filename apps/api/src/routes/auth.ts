@@ -24,6 +24,18 @@ authRouter.get('/me', requireAuth, (req: Request, res: Response) => {
   res.json({ user: (req as any).user });
 });
 
+// The web app is served from the same origin as the API (directly, or via a /api proxy),
+// so Lax is sufficient; Secure is enforced in production.
+const REFRESH_COOKIE_OPTIONS = {
+  httpOnly: true,
+  sameSite: 'lax' as const,
+  secure: process.env.NODE_ENV === 'production',
+  maxAge: 7 * 24 * 60 * 60 * 1000,
+};
+
+// AUTO_VERIFY_EMAIL=true skips the email-confirmation step (demo deployments with no email provider).
+const autoVerifyEmail = () => process.env.AUTO_VERIFY_EMAIL === 'true';
+
 authRouter.post('/signup', async (req: Request, res: Response): Promise<any> => {
   try {
     const { email, password, orgName } = req.body;
@@ -48,6 +60,7 @@ authRouter.post('/signup', async (req: Request, res: Response): Promise<any> => 
             email,
             password_hash: passwordHash,
             role: Role.owner,
+            email_verified: autoVerifyEmail(),
           }
         },
         locations: {
@@ -66,14 +79,19 @@ authRouter.post('/signup', async (req: Request, res: Response): Promise<any> => 
     // Generate secure email verification token using password_hash as secret
     const verifySecret = getJwtSecret() + user.password_hash;
     const verifyToken = jwt.sign({ userId: user.id, email: user.email }, verifySecret, { expiresIn: '24h' });
-    await enqueueJob('sendEmail', { to: email, subject: 'Verify your email', template: 'verify_email', token: verifyToken });
+    if (!autoVerifyEmail()) {
+      await enqueueJob('sendEmail', { to: email, subject: 'Verify your email', template: 'verify_email', token: verifyToken });
+    }
 
     // Do NOT return the accessToken immediately since they need to verify email.
     // Or we return it and let them use the app, but with a generic success message
     // Actually the previous response was 201 with accessToken. To avoid enumeration via timing/response shape, 
     // we should just return a generic message and make them login, or always return an empty token. 
     // To minimize breaking changes, let's just return a success message.
-    return res.status(201).json({ message: 'If successful, a verification email has been sent.' });
+    return res.status(201).json({
+      message: 'If successful, a verification email has been sent.',
+      email_verification_required: !autoVerifyEmail(),
+    });
 
   } catch (error: any) {
     console.error(error);
@@ -125,7 +143,7 @@ authRouter.post('/login', async (req: Request, res: Response): Promise<any> => {
       { expiresIn: '7d' }
     );
 
-    res.cookie('refreshToken', refreshToken, { httpOnly: true, maxAge: 7 * 24 * 60 * 60 * 1000 });
+    res.cookie('refreshToken', refreshToken, REFRESH_COOKIE_OPTIONS);
     return res.json({ accessToken });
   } catch (error: any) {
     console.error(error);
@@ -198,7 +216,7 @@ authRouter.post('/refresh', async (req: Request, res: Response): Promise<any> =>
       { expiresIn: '7d' }
     );
 
-    res.cookie('refreshToken', newRefreshToken, { httpOnly: true, maxAge: 7 * 24 * 60 * 60 * 1000 });
+    res.cookie('refreshToken', newRefreshToken, REFRESH_COOKIE_OPTIONS);
     return res.json({ accessToken });
   } catch (error: any) {
     console.error(error);
@@ -313,14 +331,22 @@ authRouter.post('/accept-invite', async (req: Request, res: Response): Promise<a
       return res.status(409).json({ error: 'User already exists' });
     }
 
+    // The invite token is signed by the server (see POST /users/invite) and only ever
+    // minted with role in INVITABLE_ROLES (staff/accountant) — never owner/admin — so
+    // it's safe to trust here. Re-validate anyway as defense in depth against a future
+    // change to the issuer accidentally widening what it signs.
+    const invitedRole: Role = payload.role === Role.accountant ? Role.accountant : Role.staff;
+
     const passwordHash = await bcrypt.hash(password, 12);
-    
+
     const user = await prisma.user.create({
       data: {
         email: payload.email,
         password_hash: passwordHash,
         org_id: payload.orgId,
-        role: Role.staff, // Hardcoded to staff, never read from client input or token
+        role: invitedRole,
+        location_id: payload.location_id || null,
+        can_fulfill_orders: payload.can_fulfill_orders !== undefined ? !!payload.can_fulfill_orders : true,
       }
     });
 

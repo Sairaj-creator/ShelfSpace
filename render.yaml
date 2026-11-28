@@ -1,0 +1,68 @@
+# Render Blueprint: deploys the whole app (API + built React web app) as ONE web service,
+# backed by managed Postgres and Redis (Key Value). See docs/DEPLOYMENT.md.
+#
+# How to use: Render dashboard -> New -> Blueprint -> pick this repository.
+# You will be prompted for the variables marked `sync: false` below.
+
+databases:
+  - name: shelfspace-db
+    databaseName: shelfspace
+    user: shelfspace
+    plan: free # NOTE: Render free Postgres databases expire after 30 days; use a paid plan for real use.
+
+services:
+  # Redis-compatible store: BullMQ job queue + live SSE events. Optional - delete this service and the
+  # REDIS_URL variable below and background jobs will run in-process instead.
+  - type: keyvalue
+    name: shelfspace-redis
+    plan: free
+    ipAllowList: [] # internal connections only
+
+  - type: web
+    name: shelfspace
+    runtime: node
+    plan: free # free instances sleep after ~15 min idle; use a paid plan to keep it warm
+    healthCheckPath: /health
+    buildCommand: >-
+      npm ci --include=dev &&
+      npx prisma generate &&
+      npm run build -w apps/web &&
+      npm run build -w apps/api
+    # Migrations run on every start; `migrate deploy` is idempotent and only applies pending ones.
+    startCommand: npx prisma migrate deploy && node apps/api/dist/index.js
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: NODE_ENV
+        value: production
+      - key: SERVE_WEB # serve the built React app from the API on the same origin
+        value: "true"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: shelfspace-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: shelfspace-redis
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      # --- Accounts / email -------------------------------------------------------------------
+      # "true" skips the email-confirmation step (handy for a demo with no email provider).
+      # For real use set it to "false" and configure RESEND_API_KEY + EMAIL_FROM.
+      - key: AUTO_VERIFY_EMAIL
+        value: "true"
+      - key: APP_URL # public URL of this service, e.g. https://shelfspace.onrender.com (used in email links)
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      # --- Billing (optional: without these, "Upgrade to Pro" reports billing is not configured) --
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: STRIPE_PRO_PRICE_ID
+        sync: false
