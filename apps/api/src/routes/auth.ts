@@ -35,6 +35,40 @@ const REFRESH_COOKIE_OPTIONS = {
 
 // AUTO_VERIFY_EMAIL=true skips the email-confirmation step (demo deployments with no email provider).
 const autoVerifyEmail = () => process.env.AUTO_VERIFY_EMAIL === 'true';
+// Without RESEND_API_KEY the worker only logs emails (see services/email.ts), so nothing reaches an inbox.
+const emailDeliveryEnabled = () => Boolean(process.env.RESEND_API_KEY);
+
+// Issues a 15-minute access token and a rotating 7-day refresh cookie. Returns the access token.
+async function startSession(res: Response, user: { id: string; org_id: string; role: Role }): Promise<string> {
+  const accessToken = jwt.sign(
+    { userId: user.id, orgId: user.org_id, role: user.role },
+    getJwtSecret(),
+    { expiresIn: '15m' }
+  );
+
+  const jti = crypto.randomUUID();
+  await prisma.refreshToken.create({
+    data: {
+      jti,
+      user_id: user.id,
+      expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
+    }
+  });
+
+  const refreshToken = jwt.sign(
+    { userId: user.id, jti, type: 'refresh' },
+    getJwtSecret(),
+    { expiresIn: '7d' }
+  );
+
+  res.cookie('refreshToken', refreshToken, REFRESH_COOKIE_OPTIONS);
+  return accessToken;
+}
+
+// Tells the web app which account flows can work on this deployment (no secrets).
+authRouter.get('/config', (_req: Request, res: Response) => {
+  res.json({ emailDelivery: emailDeliveryEnabled(), autoVerifyEmail: autoVerifyEmail() });
+});
 
 authRouter.post('/signup', async (req: Request, res: Response): Promise<any> => {
   try {
@@ -44,10 +78,15 @@ authRouter.post('/signup', async (req: Request, res: Response): Promise<any> => 
     }
 
     const existingUser = await prisma.user.findUnique({ where: { email } });
+    if (existingUser && autoVerifyEmail()) {
+      // Demo mode: there is no inbox to send the "account exists" notice to, so the generic
+      // "check your email" reply would be a dead end. Say it plainly and point to log in.
+      return res.status(409).json({ error: 'An account with this email already exists. Log in instead.' });
+    }
     if (existingUser) {
       // Send an email letting them know they already have an account (simulated)
       await enqueueJob('sendEmail', { to: email, subject: 'Account already exists', template: 'account_exists' });
-      return res.status(201).json({ message: 'If successful, a verification email has been sent.' });
+      return res.status(201).json({ message: 'If successful, a verification email has been sent.', email_verification_required: true });
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
@@ -75,22 +114,23 @@ authRouter.post('/signup', async (req: Request, res: Response): Promise<any> => 
     });
 
     const user = org.users[0];
-    
-    // Generate secure email verification token using password_hash as secret
-    const verifySecret = getJwtSecret() + user.password_hash;
-    const verifyToken = jwt.sign({ userId: user.id, email: user.email }, verifySecret, { expiresIn: '24h' });
-    if (!autoVerifyEmail()) {
-      await enqueueJob('sendEmail', { to: email, subject: 'Verify your email', template: 'verify_email', token: verifyToken });
+
+    if (autoVerifyEmail()) {
+      // Already verified, so sign them straight in instead of making them retype their password.
+      const accessToken = await startSession(res, user);
+      return res.status(201).json({ message: 'Account created.', email_verification_required: false, accessToken });
     }
 
-    // Do NOT return the accessToken immediately since they need to verify email.
-    // Or we return it and let them use the app, but with a generic success message
-    // Actually the previous response was 201 with accessToken. To avoid enumeration via timing/response shape, 
-    // we should just return a generic message and make them login, or always return an empty token. 
-    // To minimize breaking changes, let's just return a success message.
+    // Verification token signed with the password hash, so it stops working once the password changes
+    const verifySecret = getJwtSecret() + user.password_hash;
+    const verifyToken = jwt.sign({ userId: user.id, email: user.email }, verifySecret, { expiresIn: '24h' });
+    await enqueueJob('sendEmail', { to: email, subject: 'Verify your email', template: 'verify_email', token: verifyToken });
+
+    // No token here: the user must verify first. Same response shape as the "already exists" branch
+    // so the reply doesn't reveal whether the email is registered.
     return res.status(201).json({
       message: 'If successful, a verification email has been sent.',
-      email_verification_required: !autoVerifyEmail(),
+      email_verification_required: true,
     });
 
   } catch (error: any) {
@@ -120,30 +160,7 @@ authRouter.post('/login', async (req: Request, res: Response): Promise<any> => {
       return res.status(403).json({ error: 'Please verify your email before logging in.' });
     }
 
-    const accessToken = jwt.sign(
-      { userId: user.id, orgId: user.org_id, role: user.role },
-      getJwtSecret(),
-      { expiresIn: '15m' }
-    );
-    
-    const jti = crypto.randomUUID();
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
-
-    await prisma.refreshToken.create({
-      data: {
-        jti,
-        user_id: user.id,
-        expires_at: expiresAt,
-      }
-    });
-
-    const refreshToken = jwt.sign(
-      { userId: user.id, jti, type: 'refresh' },
-      getJwtSecret(),
-      { expiresIn: '7d' }
-    );
-
-    res.cookie('refreshToken', refreshToken, REFRESH_COOKIE_OPTIONS);
+    const accessToken = await startSession(res, user);
     return res.json({ accessToken });
   } catch (error: any) {
     console.error(error);

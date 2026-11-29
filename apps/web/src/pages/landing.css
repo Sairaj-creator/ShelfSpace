@@ -1,0 +1,461 @@
+/* Public landing page. Same "manifest" palette as the app: paper, ink, ledger green, rust.
+   Flat surfaces and hairline rules; no gradients or shadows. */
+
+.lp {
+  background: var(--bg-paper);
+  color: var(--text-ink);
+  min-height: 100vh;
+}
+
+.lp-wrap {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+}
+
+/* ---- Top bar ---- */
+.lp-top {
+  border-bottom: 2px solid var(--text-ink);
+}
+
+.lp-top-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 68px;
+}
+
+.lp-wordmark {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 1.35rem;
+  letter-spacing: 0.05em;
+  color: var(--accent-ledger);
+  text-decoration: none;
+}
+
+.lp-nav {
+  display: flex;
+  align-items: center;
+  gap: 1.75rem;
+}
+
+.lp-nav a {
+  text-decoration: none;
+}
+
+.lp-nav-anchor,
+.lp-nav-link {
+  color: var(--text-ink);
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.lp-nav-anchor:hover,
+.lp-nav-link:hover {
+  color: var(--accent-ledger);
+}
+
+.lp-btn-lg {
+  padding: 0.75rem 1.4rem;
+  font-size: 0.9375rem;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---- Hero ---- */
+.lp-hero {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 4rem;
+  align-items: center;
+  padding-top: 5rem;
+  padding-bottom: 5.5rem;
+}
+
+.lp-eyebrow {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+  margin-bottom: 1.25rem;
+}
+
+.lp-h1 {
+  font-size: clamp(2.4rem, 4.6vw, 3.6rem);
+  font-weight: 700;
+  line-height: 1.06;
+  letter-spacing: -0.025em;
+  margin-bottom: 1.5rem;
+}
+
+.lp-underline {
+  color: var(--accent-ledger);
+  text-decoration: underline;
+  text-decoration-color: var(--accent-rust);
+  text-decoration-thickness: 3px;
+  text-underline-offset: 0.14em;
+}
+
+.lp-lede {
+  font-size: 1.0625rem;
+  line-height: 1.65;
+  color: var(--text-muted);
+  max-width: 34rem;
+  margin-bottom: 2rem;
+}
+
+.lp-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.lp-fineprint {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+/* ---- Stock sheet ---- */
+.lp-sheet {
+  background: var(--bg-white);
+  border: 1px solid var(--text-ink);
+  border-radius: 2px;
+}
+
+.lp-sheet-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.875rem 1.25rem;
+  border-bottom: 1px dashed var(--border-tan);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.9375rem;
+}
+
+.lp-sheet-head span:last-child {
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  align-self: center;
+}
+
+.lp-sheet-table th {
+  white-space: nowrap;
+  background: transparent;
+  padding: 0.625rem 1.25rem;
+  font-size: 0.6875rem;
+}
+
+.lp-sheet-table td {
+  padding: 0.7rem 1.25rem;
+  font-size: 0.8125rem;
+}
+
+.lp-sheet-table tr:hover td {
+  background: transparent;
+}
+
+.lp-sheet-table .stamp-warning {
+  font-size: 0.625rem;
+  padding: 0.05rem 0.4rem;
+}
+
+.lp-sku {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 0.75rem !important;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.lp-num {
+  text-align: right;
+}
+
+.lp-low {
+  color: var(--accent-rust);
+  font-weight: 700;
+}
+
+.lp-sheet-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.875rem 1.25rem;
+  border-top: 2px solid var(--text-ink);
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.lp-sheet-action {
+  color: var(--accent-ledger);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ---- Sections ---- */
+.lp-section {
+  padding-top: 4.5rem;
+  padding-bottom: 4.5rem;
+  border-top: 1px solid var(--border-tan);
+}
+
+.lp-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2rem;
+  margin-bottom: 2.5rem;
+}
+
+.lp-h2 {
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
+}
+
+.lp-section-note {
+  color: var(--text-muted);
+  max-width: 24rem;
+  text-align: right;
+}
+
+.lp-features {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  column-gap: 4rem;
+  border-top: 2px solid var(--text-ink);
+}
+
+.lp-feature {
+  display: grid;
+  grid-template-columns: 3rem 1fr;
+  gap: 0.5rem;
+  padding: 1.5rem 0;
+  border-bottom: 1px solid var(--border-tan);
+}
+
+.lp-feature-num {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.9375rem;
+  color: var(--accent-rust);
+  padding-top: 0.15rem;
+}
+
+.lp-feature-title {
+  font-size: 1.125rem;
+  margin-bottom: 0.375rem;
+}
+
+.lp-feature-body {
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+
+/* ---- Pricing ---- */
+.lp-plans {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 380px));
+  gap: 1.5rem;
+}
+
+.lp-plan {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-white);
+  border: 1px solid var(--border-tan);
+  border-radius: 2px;
+  padding: 2rem;
+}
+
+.lp-plan-pro {
+  border: 2px solid var(--accent-ledger);
+}
+
+.lp-plan-name {
+  font-size: 0.8125rem;
+  font-family: var(--font-body);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+  margin-bottom: 0.5rem;
+}
+
+.lp-plan-price {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-family: var(--font-display);
+  font-size: 2.75rem;
+  font-weight: 700;
+  line-height: 1.1;
+  margin-bottom: 1.5rem;
+}
+
+.lp-plan-per {
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.lp-plan-list {
+  list-style: none;
+  margin-bottom: 2rem;
+  flex: 1;
+}
+
+.lp-plan-list li {
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--border-tan);
+  font-size: 0.9375rem;
+}
+
+.lp-plan-btn {
+  width: 100%;
+}
+
+/* ---- Closing band ---- */
+.lp-closing {
+  background: var(--text-ink);
+  color: var(--bg-paper);
+}
+
+.lp-closing-inner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 2rem;
+  padding-top: 3.5rem;
+  padding-bottom: 3.5rem;
+}
+
+.lp-closing-title {
+  color: var(--bg-paper);
+}
+
+.lp-closing-btn {
+  background: var(--bg-paper);
+  color: var(--text-ink);
+  padding: 0.8rem 1.5rem;
+  font-weight: 700;
+  font-size: 0.9375rem;
+  text-decoration: none;
+  border-radius: 0.25rem;
+  white-space: nowrap;
+}
+
+.lp-closing-btn:hover {
+  background: var(--border-tan);
+}
+
+/* ---- Footer ---- */
+.lp-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 1.75rem;
+  padding-bottom: 2rem;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.lp-foot-brand {
+  font-family: var(--font-display);
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  color: var(--accent-ledger);
+}
+
+.lp-foot-brand span {
+  font-family: var(--font-body);
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text-muted);
+}
+
+.lp-foot-links {
+  display: flex;
+  gap: 1.25rem;
+}
+
+.lp-foot-links a {
+  color: var(--text-ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* ---- Small screens ---- */
+@media (max-width: 900px) {
+  .lp-hero {
+    grid-template-columns: 1fr;
+    gap: 3rem;
+    padding-top: 3rem;
+    padding-bottom: 3.5rem;
+  }
+
+  .lp-features {
+    grid-template-columns: 1fr;
+  }
+
+  .lp-section-head {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .lp-section-note {
+    text-align: left;
+  }
+
+  .lp-plans {
+    grid-template-columns: 1fr;
+  }
+
+  .lp-closing-inner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 600px) {
+  .lp-nav-anchor {
+    display: none;
+  }
+
+  .lp-nav {
+    gap: 1rem;
+  }
+
+  .lp-wordmark {
+    font-size: 1.1rem;
+  }
+
+  .lp-nav .btn-primary {
+    padding: 0.5rem 0.875rem;
+  }
+
+  .lp-sheet-table th:nth-child(4),
+  .lp-sheet-table td:nth-child(4) {
+    display: none;
+  }
+
+  .lp-sheet-foot {
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .lp-foot {
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+}

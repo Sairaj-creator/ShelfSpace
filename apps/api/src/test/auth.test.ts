@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import request from 'supertest';
 import { app } from '../app';
 import { prisma } from '../db';
@@ -266,6 +266,43 @@ describe('Auth Endpoints (Layer 2)', () => {
       const refreshRes = await request(app).post('/auth/refresh').set('Cookie', cookie);
       expect(refreshRes.status).toBe(401);
     });
+  });
+
+  describe('Demo mode (AUTO_VERIFY_EMAIL=true)', () => {
+    beforeEach(() => { process.env.AUTO_VERIFY_EMAIL = 'true'; });
+    afterEach(() => { delete process.env.AUTO_VERIFY_EMAIL; });
+
+    it('signs the new owner straight in', async () => {
+      const res = await request(app).post('/auth/signup').send(testUser);
+      expect(res.status).toBe(201);
+      expect(res.body.email_verification_required).toBe(false);
+      expect(res.body.accessToken).toBeDefined();
+      expect(res.headers['set-cookie'][0]).toMatch(/refreshToken=/);
+
+      const me = await request(app).get('/auth/me').set('Authorization', `Bearer ${res.body.accessToken}`);
+      expect(me.status).toBe(200);
+    });
+
+    it('tells a returning user to log in instead of "check your email"', async () => {
+      await request(app).post('/auth/signup').send(testUser);
+      const res = await request(app).post('/auth/signup').send(testUser);
+      expect(res.status).toBe(409);
+      expect(res.body.error).toMatch(/already exists/i);
+      expect(res.body.accessToken).toBeUndefined();
+    });
+
+    it('reports which email flows are available', async () => {
+      const res = await request(app).get('/auth/config');
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ emailDelivery: Boolean(process.env.RESEND_API_KEY), autoVerifyEmail: true });
+    });
+  });
+
+  it('keeps the email-verification flow when AUTO_VERIFY_EMAIL is off', async () => {
+    const res = await request(app).post('/auth/signup').send(testUser);
+    expect(res.status).toBe(201);
+    expect(res.body.email_verification_required).toBe(true);
+    expect(res.body.accessToken).toBeUndefined();
   });
 
   describe('Rate Limiting', () => {
